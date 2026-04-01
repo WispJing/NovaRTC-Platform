@@ -15,6 +15,7 @@ Run commands from the relevant subproject directory:
 
 ## Coding Style & Naming Conventions
 Follow the existing style in each module instead of introducing a new formatter. Java packages use lowercase `io.github.xiaotang.novartc...`; classes use PascalCase; mapper/config resource names mirror domain entities, for example `ImUserMapper.xml`. Vue files use TypeScript, PascalCase components, and feature-oriented folders under `src/views`. Use 2-space indentation in frontend files and 4-space indentation in Java and C# sources. No repo-wide ESLint or Prettier config is checked in, so keep diffs minimal and consistent.
+For backend code and configuration, treat UTC as the only canonical time zone. New Java time handling, database connection settings, serialization, and logs must use UTC explicitly; do not rely on system-default local time zones.
 
 ## Testing Guidelines
 Automated coverage is currently light. Add or extend Maven tests under `src/test/java` when touching backend logic. For frontend and MCP changes, include manual verification steps in your PR, such as login flow, chat history queries, or MCP tool execution against a local stack.

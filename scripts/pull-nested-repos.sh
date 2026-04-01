@@ -3,23 +3,43 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-REPOS=(
-  "NovaRTC"
-  "NovaRTCAdmin"
-  "NovaRTCClient"
-  "NovartcMcp"
-)
+CONFIG_FILE="$ROOT_DIR/scripts/nested-repos.conf"
 
 echo "Root repository: $ROOT_DIR"
 
-for repo in "${REPOS[@]}"; do
+if [[ ! -f "$CONFIG_FILE" ]]; then
+  echo "Missing config file: $CONFIG_FILE"
+  exit 1
+fi
+
+while IFS= read -r entry || [[ -n "$entry" ]]; do
+  [[ -z "$entry" ]] && continue
+  IFS='|' read -r repo repo_url repo_branch <<< "$entry"
   repo_dir="$ROOT_DIR/$repo"
   echo
   echo "==> Pulling $repo"
 
-  if [[ ! -d "$repo_dir/.git" ]]; then
-    echo "Skipped: $repo_dir is not a Git repository."
+  if [[ ! -e "$repo_dir" ]]; then
+    echo "Missing: $repo_dir"
+    echo "+ git clone --branch $repo_branch $repo_url $repo_dir"
+    git clone --branch "$repo_branch" "$repo_url" "$repo_dir"
     continue
+  fi
+
+  if [[ ! -d "$repo_dir/.git" ]]; then
+    echo "Skipped: $repo_dir exists but is not a Git repository."
+    continue
+  fi
+
+  if git -C "$repo_dir" remote get-url origin >/dev/null 2>&1; then
+    current_url="$(git -C "$repo_dir" remote get-url origin)"
+    if [[ "$current_url" != "$repo_url" ]]; then
+      echo "+ git -C $repo_dir remote set-url origin $repo_url"
+      git -C "$repo_dir" remote set-url origin "$repo_url"
+    fi
+  else
+    echo "+ git -C $repo_dir remote add origin $repo_url"
+    git -C "$repo_dir" remote add origin "$repo_url"
   fi
 
   if [[ -n "$(git -C "$repo_dir" status --porcelain)" ]]; then
@@ -29,8 +49,9 @@ for repo in "${REPOS[@]}"; do
 
   branch="$(git -C "$repo_dir" branch --show-current)"
   echo "Branch: ${branch:-detached}"
-  git -C "$repo_dir" pull --ff-only
-done
+  echo "+ git -C $repo_dir pull --ff-only origin $repo_branch"
+  git -C "$repo_dir" pull --ff-only origin "$repo_branch"
+done < "$CONFIG_FILE"
 
 echo
 echo "Nested repository pull complete."

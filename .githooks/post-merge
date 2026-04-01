@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+ROOT_DIR="$(git rev-parse --show-toplevel)"
+SYNC_SCRIPT="$ROOT_DIR/scripts/pull-nested-repos.sh"
+
+if [[ ! -x "$SYNC_SCRIPT" ]]; then
+  chmod +x "$SYNC_SCRIPT" 2>/dev/null || true
+fi
+
+if [[ ! -f "$SYNC_SCRIPT" ]]; then
+  echo "[post-merge] Missing sync script: $SYNC_SCRIPT"
+  exit 0
+fi
+
+echo "[post-merge] Syncing nested repositories..."
+bash "$SYNC_SCRIPT"

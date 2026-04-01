@@ -24,3 +24,6 @@ Recent history uses short imperative subjects, often in Chinese, such as `Codex-
 
 ## Security & Configuration Tips
 Do not commit secrets from `application-dev.yml`, local Docker volumes, or generated logs. Treat `NovaRTC/docker/` data directories, `dist/`, `bin/`, and `obj/` as local artifacts, not review targets.
+
+## Automation Scripts
+Repository automation scripts live in `scripts/`. See `scripts/README.md` for nested repository sync, remote refresh, and Git hook installation details.

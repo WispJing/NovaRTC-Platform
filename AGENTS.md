@@ -1,0 +1,26 @@
+# Repository Guidelines
+
+## Project Structure & Module Organization
+This workspace contains multiple related projects. `NovaRTC/` is the Java 21 backend Maven parent project with modules `novartc-common`, `novartc-server`, and `novartc-generator`. Backend code lives under `src/main/java`; configuration, MyBatis XML, and Flyway migrations live in `NovaRTC/novartc-server/src/main/resources`. `NovaRTCAdmin/` is the Vue 3 + Vite admin console with feature views in `src/views`, API wrappers in `src/api/modules`, and state in `src/store`. `NovartcMcp/` is a Node.js MCP server centered on `server.js`. `NovaRTCClient/` contains the .NET client solution and UI assets.
+
+## Build, Test, and Development Commands
+Run commands from the relevant subproject directory:
+
+- `cd NovaRTC && mvn clean package`: build all backend modules.
+- `cd NovaRTC && mvn test`: run Java tests in available modules.
+- `cd NovaRTC && docker compose -f docker/docker-compose.yml up -d`: start MySQL, Redis, MongoDB, RocketMQ, and observability services for local integration.
+- `cd NovaRTCAdmin && yarn install && yarn dev`: start the admin UI on Vite.
+- `cd NovaRTCAdmin && yarn build`: type-check and produce a production build.
+- `cd NovartcMcp && yarn install && yarn start`: run the MCP server with Node 18+.
+
+## Coding Style & Naming Conventions
+Follow the existing style in each module instead of introducing a new formatter. Java packages use lowercase `io.github.xiaotang.novartc...`; classes use PascalCase; mapper/config resource names mirror domain entities, for example `ImUserMapper.xml`. Vue files use TypeScript, PascalCase components, and feature-oriented folders under `src/views`. Use 2-space indentation in frontend files and 4-space indentation in Java and C# sources. No repo-wide ESLint or Prettier config is checked in, so keep diffs minimal and consistent.
+
+## Testing Guidelines
+Automated coverage is currently light. Add or extend Maven tests under `src/test/java` when touching backend logic. For frontend and MCP changes, include manual verification steps in your PR, such as login flow, chat history queries, or MCP tool execution against a local stack.
+
+## Commit & Pull Request Guidelines
+Recent history uses short imperative subjects, often in Chinese, such as `Codex-增加风控管理` or `增加使用手册`. Keep commit messages concise, scoped, and action-oriented. PRs should state which subproject was changed, summarize user-visible behavior, list local commands run, link related issues, and attach screenshots for `NovaRTCAdmin` UI changes.
+
+## Security & Configuration Tips
+Do not commit secrets from `application-dev.yml`, local Docker volumes, or generated logs. Treat `NovaRTC/docker/` data directories, `dist/`, `bin/`, and `obj/` as local artifacts, not review targets.

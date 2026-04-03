@@ -1,13 +1,14 @@
 # Repository Guidelines
 
 ## Project Structure & Module Organization
-This workspace contains multiple related projects. `NovaRTC/` is the Java 21 backend Maven parent project with modules `novartc-common`, `novartc-server`, and `novartc-generator`. Backend code lives under `src/main/java`; configuration, MyBatis XML, and Flyway migrations live in `NovaRTC/novartc-server/src/main/resources`. `NovaRTCAdmin/` is the Vue 3 + Vite admin console with feature views in `src/views`, API wrappers in `src/api/modules`, and state in `src/store`. `NovartcMcp/` is a Node.js MCP server centered on `server.js`. `NovaRTCClient/` contains the .NET client solution and UI assets.
+This workspace contains multiple related projects. `NovaRTC/` is the Java 21 backend Maven parent project with modules `novartc-common`, `novartc-flyway`, `novartc-server`, and `novartc-generator`. Backend code lives under `src/main/java`; runtime configuration and MyBatis XML live in `NovaRTC/novartc-server/src/main/resources`, and Flyway migrations plus the standalone migration bootstrap live in `NovaRTC/novartc-flyway/src/main`. `NovaRTCAdmin/` is the Vue 3 + Vite admin console with feature views in `src/views`, API wrappers in `src/api/modules`, and state in `src/store`. `NovartcMcp/` is a Node.js MCP server centered on `server.js`. `NovaRTCClient/` contains the .NET client solution and UI assets.
 
 ## Build, Test, and Development Commands
 Run commands from the relevant subproject directory:
 
 - `cd NovaRTC && mvn clean package`: build all backend modules.
 - `cd NovaRTC && mvn test`: run Java tests in available modules.
+- `cd NovaRTC && mvn -pl novartc-flyway -am spring-boot:run`: run Flyway migrations only.
 - `cd NovaRTC && docker compose -f docker/docker-compose.yml up -d`: start MySQL, Redis, MongoDB, RocketMQ, and observability services for local integration.
 - `cd NovaRTCAdmin && yarn install && yarn dev`: start the admin UI on Vite.
 - `cd NovaRTCAdmin && yarn build`: type-check and produce a production build.

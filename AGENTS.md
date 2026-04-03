@@ -23,6 +23,7 @@ Automated coverage is currently light. Add or extend Maven tests under `src/test
 ## Commit & Pull Request Guidelines
 Recent history uses short imperative subjects, often in Chinese, such as `Codex-增加风控管理` or `增加使用手册`. Keep commit messages concise, scoped, and action-oriented. PRs should state which subproject was changed, summarize user-visible behavior, list local commands run, link related issues, and attach screenshots for `NovaRTCAdmin` UI changes.
 After completing a coherent file change or feature change, provide one suggested Git commit message covering the current unadded/uncommitted work. Do not output a commit message after every command; only do it when a complete modification, adjustment, or addition has been finished.
+Suggested Git commit messages in assistant responses must be written in Chinese.
 
 ## Security & Configuration Tips
 Do not commit secrets from `application-dev.yml`, local Docker volumes, or generated logs. Treat `NovaRTC/docker/` data directories, `dist/`, `bin/`, and `obj/` as local artifacts, not review targets.

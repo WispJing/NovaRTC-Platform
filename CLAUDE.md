@@ -66,6 +66,47 @@ dotnet build NovaRTCClient.sln                         # Requires .NET 9 SDK
 
 **Database schema** managed by Flyway under `novartc-flyway/src/main/resources/db/migration/`. Key tables: `im_user`, `im_friend`, `im_group_chat`, `im_group_member`, `im_single_chat`, `im_friend_request`, admin RBAC tables, risk control tables.
 
+## NovaRTCAdmin UI Design System
+
+When generating or modifying Vue admin views, follow the established glassmorphism design language. Global tokens are defined in `NovaRTCAdmin/src/styles.css` via CSS custom properties.
+
+**Composition pattern** — every view follows this structure:
+```
+<div class="[view]-page">            <!-- flex column, gap: 18px -->
+  <AdminPageHero ... />              <!-- optional: eyebrow + title + stats -->
+  <AdminMetricGrid :cards="..." />   <!-- optional: KPI cards with colored top bars -->
+  <AdminPanelCard title="...">       <!-- main content: table, form, etc. -->
+    <AdminCardHeader />              <!-- title + actions row -->
+    <el-table ... />                 <!-- or other content -->
+  </AdminPanelCard>
+</div>
+```
+
+**Design tokens** — always use CSS variables, never hardcode colors:
+- Surfaces: `var(--surface)` (frosted white), `var(--surface-strong)`, `var(--surface-dark)`
+- Text: `#132033` (primary), `var(--text-muted)` (`#5c6c80`, secondary), `var(--text-soft)` (tertiary)
+- Accents: `var(--accent-strong)` (`#143f8f`, navy), `var(--accent-teal)` (`#0d7d91`), `var(--accent-warm)` (`#f08d49`)
+- Borders: `var(--line-soft)`, `var(--line-strong)`
+- Shadows: `var(--shadow-soft)`, `var(--shadow-float)`
+
+**Visual style** — glassmorphism language:
+- Containers use `.page-card`: `border-radius: 28px`, `backdrop-filter: blur(18px)`, `background: var(--surface)`
+- Buttons: `border-radius: 16px`, `font-weight: 600`
+- Tags: `border-radius: 999px` (pill-shaped)
+- Inputs/selects: `border-radius: 16px`, `min-height: 44px`
+- Metric card top bars: rotating 4-tone cycle — `rgba(20,63,143)`, `rgba(13,125,145)`, `rgba(240,141,73)`, `rgba(28,128,102)`
+- Brand gradient: `linear-gradient(135deg, #143f8f 0%, #0d7d91 52%, #f08d49 100%)`
+- No hard shadows, no sharp corners, no flat solid backgrounds
+
+**Typography**:
+- Font: `"Aptos", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif`
+- Headings: tight letter-spacing (`-0.04em`), `line-height: 1.02`, size via `clamp()`
+- Eyebrow labels: 12px, `font-weight: 700`, `letter-spacing: 0.12em`, uppercase, accent-colored
+
+**Layout**: CSS Grid for page-level (responsive breakpoint 1100px), Flexbox inside cards. Spacing gap 18-20px, card padding 18-22px.
+
+**Styling approach**: Plain CSS in scoped `<style>` blocks only. No Tailwind, no SCSS. Use CSS variables from `styles.css`.
+
 ## Coding Conventions
 
 - **Java**: 4-space indent, UTF-8, package `io.github.xiaotang.novartc.*`, PascalCase classes, lowerCamelCase methods. Service interfaces in `service/`, impls in `service/impl/`, XML mappers in `resources/mappers/`. Chinese JavaDoc for public APIs.

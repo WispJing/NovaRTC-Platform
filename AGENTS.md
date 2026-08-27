@@ -17,6 +17,14 @@ Run commands from the relevant subproject directory:
 - `cd NovaRTCAdmin && yarn build`: type-check and produce a production build.
 - `cd NovartcMcp && yarn install && yarn start`: run the MCP server with Node 18+.
 
+## Database Schema Changes
+All MySQL schema changes must go through both the Flyway migration module and the code generator; hand-altering tables via SQL clients is not allowed.
+
+- Add a versioned script under `NovaRTC/novartc-flyway/src/main/resources/db/migration/` following the existing `VX.Y.Z__name.sql` naming; never edit a migration that has already been applied.
+- Apply migrations from inside the flyway module: `cd NovaRTC/novartc-flyway && mvn spring-boot:run`.
+- After creating or changing a table, regenerate entity/mapper code: narrow `addInclude` in `CodeGenerator` (`novartc-generator`) to the target table, run `cd NovaRTC && mvn -pl novartc-generator compile exec:java -Dexec.mainClass=io.github.xiaotang.novartc.generator.CodeGenerator`, then keep the table in the `addInclude` list so it records every generated table.
+- Entity/mapper code for new MySQL tables comes from generator output, not hand-writing.
+
 ## Coding Style & Naming Conventions
 Follow the existing style in each module instead of introducing a new formatter. Java packages use lowercase `io.github.xiaotang.novartc...`; classes use PascalCase; mapper/config resource names mirror domain entities, for example `ImUserMapper.xml`. Vue files use TypeScript, PascalCase components, and feature-oriented folders under `src/views`. Use 2-space indentation in frontend files and 4-space indentation in Java and C# sources. No repo-wide ESLint or Prettier config is checked in, so keep diffs minimal and consistent.
 For backend code and configuration, treat UTC as the only canonical time zone. New Java time handling, database connection settings, serialization, and logs must use UTC explicitly; do not rely on system-default local time zones.

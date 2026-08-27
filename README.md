@@ -16,6 +16,12 @@ NovaRTC 实时 IM 平台工作区，包含多个嵌套的独立 Git 仓库：
 - **C# 端（`NovaRTCClient/`）开发已暂停**：除非明确要求，不再对其新增或修改代码。
 - **术语约定**：本工作区中「前端」统一指 Web 前端项目 `NovaRTCWeb/`；管理后台请明确称呼 `NovaRTCAdmin/` 或「管理后台」。
 
+## 数据库变更约定
+
+- 所有 MySQL 表结构变动必须通过 `novartc-flyway` 模块的迁移脚本实现（`VX.Y.Z__name.sql` 增量版本），禁止手工改表，禁止修改已执行的迁移脚本。
+- 新建表或变更表结构后，必须通过 `novartc-generator` 模块生成（或重新生成）对应的实体与 Mapper 代码，不手写。
+- 具体流程与命令见根目录 `AGENTS.md` 的 Database Schema Changes 一节。
+
 ## 相关文档
 
 - `AGENTS.md`：仓库级开发约定（构建命令、代码风格、提交规范）

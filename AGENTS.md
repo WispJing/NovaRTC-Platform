@@ -1,7 +1,10 @@
 # Repository Guidelines
 
+## Development Status
+Development on the C# desktop client (`NovaRTCClient/`) is paused: do not start new features, refactors, or fixes there unless explicitly instructed. In this workspace, "前端" (frontend) uniformly refers to the Web frontend project `NovaRTCWeb/`; tasks mentioning "前端" without further qualification target `NovaRTCWeb/`, not `NovaRTCAdmin/` (admin console) or `NovaRTCClient/`.
+
 ## Project Structure & Module Organization
-This workspace contains multiple related projects. `NovaRTC/` is the Java 21 backend Maven parent project with modules `novartc-common`, `novartc-flyway`, `novartc-server`, and `novartc-generator`. Backend code lives under `src/main/java`; runtime configuration and MyBatis XML live in `NovaRTC/novartc-server/src/main/resources`, and Flyway migrations plus the standalone migration bootstrap live in `NovaRTC/novartc-flyway/src/main`. `NovaRTCAdmin/` is the Vue 3 + Vite admin console with feature views in `src/views`, API wrappers in `src/api/modules`, and state in `src/store`. `NovartcMcp/` is a Node.js MCP server centered on `server.js`. `NovaRTCClient/` contains the .NET client solution and UI assets.
+This workspace contains multiple related projects. `NovaRTC/` is the Java 21 backend Maven parent project with modules `novartc-common`, `novartc-flyway`, `novartc-server`, and `novartc-generator`. Backend code lives under `src/main/java`; runtime configuration and MyBatis XML live in `NovaRTC/novartc-server/src/main/resources`, and Flyway migrations plus the standalone migration bootstrap live in `NovaRTC/novartc-flyway/src/main`. `NovaRTCAdmin/` is the Vue 3 + Vite admin console with feature views in `src/views`, API wrappers in `src/api/modules`, and state in `src/store`. `NovartcMcp/` is a Node.js MCP server centered on `server.js`. `NovaRTCClient/` contains the .NET client solution and UI assets; its development is currently paused.
 
 ## Build, Test, and Development Commands
 Run commands from the relevant subproject directory:

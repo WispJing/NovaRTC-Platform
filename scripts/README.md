@@ -4,7 +4,7 @@
 
 ## 文件说明
 
-- `nested-repos.conf`：内层仓库配置清单，格式为 `目录名|远程地址|分支`
+- `nested-repos.conf`：内层仓库配置清单，格式为 `目录名|远程地址|分支`，以 `#` 开头的行为注释
 - `pull-nested-repos.sh`：Linux / macOS 下同步内层仓库
 - `pull-nested-repos.bat`：Windows 下同步内层仓库，并显示执行过程
 - `install-git-hooks.sh`：在外层仓库安装 Git Hook

@@ -14,6 +14,7 @@ fi
 
 while IFS= read -r entry || [[ -n "$entry" ]]; do
   [[ -z "$entry" ]] && continue
+  [[ "$entry" == \#* ]] && continue
   IFS='|' read -r repo repo_url repo_branch <<< "$entry"
   repo_dir="$ROOT_DIR/$repo"
   echo

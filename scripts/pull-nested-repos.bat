@@ -11,7 +11,7 @@ if not exist "%CONFIG_FILE%" (
   exit /b 1
 )
 
-for /f "usebackq tokens=1,2,3 delims=|" %%A in ("%CONFIG_FILE%") do (
+for /f "usebackq eol=# tokens=1,2,3 delims=|" %%A in ("%CONFIG_FILE%") do (
   call :pull_repo "%%A" "%%B" "%%C"
   if errorlevel 1 exit /b 1
 )

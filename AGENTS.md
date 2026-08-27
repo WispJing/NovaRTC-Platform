@@ -4,7 +4,7 @@
 Development on the C# desktop client (`NovaRTCClient/`) is paused: do not start new features, refactors, or fixes there unless explicitly instructed. In this workspace, "前端" (frontend) uniformly refers to the Web frontend project `NovaRTCWeb/`; tasks mentioning "前端" without further qualification target `NovaRTCWeb/`, not `NovaRTCAdmin/` (admin console) or `NovaRTCClient/`.
 
 ## Project Structure & Module Organization
-This workspace contains multiple related projects. `NovaRTC/` is the Java 21 backend Maven parent project with modules `novartc-common`, `novartc-flyway`, `novartc-server`, and `novartc-generator`. Backend code lives under `src/main/java`; runtime configuration and MyBatis XML live in `NovaRTC/novartc-server/src/main/resources`, and Flyway migrations plus the standalone migration bootstrap live in `NovaRTC/novartc-flyway/src/main`. `NovaRTCAdmin/` is the Vue 3 + Vite admin console with feature views in `src/views`, API wrappers in `src/api/modules`, and state in `src/store`. `NovartcMcp/` is a Node.js MCP server centered on `server.js`. `NovaRTCClient/` contains the .NET client solution and UI assets; its development is currently paused.
+This workspace contains multiple related projects. `NovaRTC/` is the Java 21 backend Maven parent project with modules `novartc-common`, `novartc-flyway`, `novartc-server`, `novartc-generator`, and `novartc-job`. Backend code lives under `src/main/java`; runtime configuration and MyBatis XML live in `NovaRTC/novartc-server/src/main/resources`, and Flyway migrations plus the standalone migration bootstrap live in `NovaRTC/novartc-flyway/src/main`. `novartc-job` is a standalone Spring Boot + Thymeleaf scheduled-task platform (server-rendered pages, not a Vue SPA): task definitions live in `job_info`, triggers notify `novartc-server` over RocketMQ (`novartc-job-topic`) to run the configured class/method/params, and results flow back on `novartc-job-result-topic` into `job_log`; run it as a single instance. `NovaRTCAdmin/` is the Vue 3 + Vite admin console with feature views in `src/views`, API wrappers in `src/api/modules`, and state in `src/store`. `NovartcMcp/` is a Node.js MCP server centered on `server.js`. `NovaRTCClient/` contains the .NET client solution and UI assets; its development is currently paused.
 
 ## Build, Test, and Development Commands
 Run commands from the relevant subproject directory:
@@ -12,6 +12,7 @@ Run commands from the relevant subproject directory:
 - `cd NovaRTC && mvn clean package`: build all backend modules.
 - `cd NovaRTC && mvn test`: run Java tests in available modules.
 - `cd NovaRTC && mvn -pl novartc-flyway -am spring-boot:run`: run Flyway migrations only.
+- `cd NovaRTC && mvn -pl novartc-job -am spring-boot:run`: start the scheduled-task platform (Thymeleaf UI) on port 7010.
 - `cd NovaRTC && docker compose -f docker/docker-compose.yml up -d`: start MySQL, Redis, MongoDB, RocketMQ, and observability services for local integration.
 - `cd NovaRTCAdmin && yarn install && yarn dev`: start the admin UI on Vite.
 - `cd NovaRTCAdmin && yarn build`: type-check and produce a production build.

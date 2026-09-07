@@ -10,8 +10,8 @@ This workspace contains multiple related projects. `NovaRTC/` is the Java 21 bac
 Run commands from the relevant subproject directory:
 
 - `cd NovaRTC && mvn clean package`: build all backend modules.
-- `cd NovaRTC && mvn test`: run Java tests in available modules.
-- `cd NovaRTC && mvn -pl novartc-flyway -am spring-boot:run`: run Flyway migrations only.
+- `cd NovaRTC && mvn test -DskipTests=false`: run Java tests in available modules; the parent POM skips tests by default.
+- `cd NovaRTC/novartc-flyway && mvn spring-boot:run`: run Flyway migrations only.
 - `cd NovaRTC && mvn -pl novartc-job -am spring-boot:run`: start the scheduled-task platform (Thymeleaf UI) on port 7010.
 - `cd NovaRTC && docker compose -f docker/docker-compose.yml up -d`: start MySQL, Redis, MongoDB, RocketMQ, and observability services for local integration.
 - `cd NovaRTCAdmin && yarn install && yarn dev`: start the admin UI on Vite.
@@ -19,15 +19,15 @@ Run commands from the relevant subproject directory:
 - `cd NovartcMcp && yarn install && yarn start`: run the MCP server with Node 18+.
 
 ## Database Schema Changes
-All MySQL schema changes must go through both the Flyway migration module and the code generator; hand-altering tables via SQL clients is not allowed.
+All MySQL schema changes must go through the Flyway migration module; hand-altering tables via SQL clients is not allowed. Regenerate entity/mapper code when a new table or a mapping-affecting column change requires it.
 
 - Add a versioned script under `NovaRTC/novartc-flyway/src/main/resources/db/migration/` following the existing `VX.Y.Z__name.sql` naming; never edit a migration that has already been applied.
 - Apply migrations from inside the flyway module: `cd NovaRTC/novartc-flyway && mvn spring-boot:run`.
-- After creating or changing a table, regenerate entity/mapper code: narrow `addInclude` in `CodeGenerator` (`novartc-generator`) to the target table, run `cd NovaRTC && mvn -pl novartc-generator compile exec:java -Dexec.mainClass=io.github.xiaotang.novartc.generator.CodeGenerator`, then keep the table in the `addInclude` list so it records every generated table.
+- For a new table or mapping-affecting column change, regenerate entity/mapper code: set `addInclude` in `CodeGenerator` (`novartc-generator`) to only the target table, select the target module and parent package explicitly, then run `cd NovaRTC && mvn -pl novartc-generator compile exec:java -Dexec.mainClass=io.github.xiaotang.novartc.generator.CodeGenerator -Dgen.module=<module> -Dgen.parent=<parent-package>`. Keep the generated-table record separately from the active `addInclude` selection.
 - Entity/mapper code for new MySQL tables comes from generator output, not hand-writing.
 
 ## Coding Style & Naming Conventions
-Follow the existing style in each module instead of introducing a new formatter. Java packages use lowercase `io.github.xiaotang.novartc...`; classes use PascalCase; mapper/config resource names mirror domain entities, for example `ImUserMapper.xml`. Vue files use TypeScript, PascalCase components, and feature-oriented folders under `src/views`. Use 2-space indentation in frontend files and 4-space indentation in Java and C# sources. No repo-wide ESLint or Prettier config is checked in, so keep diffs minimal and consistent.
+Follow the existing style in each module instead of introducing a new formatter. Java packages use lowercase `io.github.xiaotang.novartc...`; classes use PascalCase; mapper/config resource names mirror domain entities, for example `ImUserMapper.xml`. `NovaRTCAdmin/` uses TypeScript with 2-space indentation; `NovaRTCWeb/` follows its own JavaScript and 4-space convention. Use 4-space indentation in Java and C# sources. No repo-wide ESLint or Prettier config is checked in, so keep diffs minimal and consistent.
 For backend code and configuration, treat UTC as the only canonical time zone. New Java time handling, database connection settings, serialization, and logs must use UTC explicitly; do not rely on system-default local time zones.
 
 ## Testing Guidelines

@@ -7,6 +7,7 @@
 *.iml
 *.ipr
 .vscode/
+.mimocode/
 
 ### NovaRTC (Java / Maven) ###
 /NovaRTC/target/

@@ -1,0 +1,20 @@
+[submodule "NovaRTC"]
+	path = NovaRTC
+	url = https://gitee.com/tbaofoot/novartc-parent.git
+	branch = develop
+[submodule "NovaRTCAdmin"]
+	path = NovaRTCAdmin
+	url = https://gitee.com/tbaofoot/novartc-admin.git
+	branch = develop
+[submodule "NovaRTCClient"]
+	path = NovaRTCClient
+	url = https://gitee.com/tbaofoot/novartc-client.git
+	branch = develop
+[submodule "NovaRTCWeb"]
+	path = NovaRTCWeb
+	url = https://gitee.com/tbaofoot/nova-rtcweb.git
+	branch = develop
+[submodule "NovartcMcp"]
+	path = NovartcMcp
+	url = https://gitee.com/tbaofoot/novartc-mcp.git
+	branch = develop

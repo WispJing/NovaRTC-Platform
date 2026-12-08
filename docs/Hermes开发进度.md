@@ -13,7 +13,8 @@
 5. **IM集成**：落库后异步调度、撤回事件；稳定Hermes消息ID/Mongo主键；发送前后核对来源（包括旧记忆）、群权限、generation、deadline和owner。
 6. **部署整合**：Mem0/Qdrant已并入NovaRTC/docker/docker-compose.yml并默认启用（无profile）；移除独立compose；数据绑定docker/hermes/data，数据与私有.env忽略，示例/配置保留。
 7. **env_file自动加载**：hermes-qdrant与hermes-memory改用`env_file: ./hermes/.env`，密钥/供应商配置不再走`${VAR:-}`插值（避免空值覆盖），启动无需`--env-file`；`.env`须含`QDRANT__SERVICE__API_KEY`且与`QDRANT_API_KEY`一致。Java `memory.base-url`默认修正为sidecar端口8088（客户端自动拼`/v1/...`）。
-8. **文档校准**：设计文档§13子包表与§14配置契约改为“实际落地类/真实yml键”；跨类调用签名（send/persistHermes/control锁/generation/escalationThreshold/WakeMode）静态核对一致。
+8. **配置以.env为准**：`application-hermes.yml` 移除全部明文密钥与型号默认值，改经 `spring.config.import: optional:file:.../docker/hermes/.env[.properties]` 与 Compose `env_file` 同源读取；三档LLM回落 `LLM_BASE_URL/LLM_API_KEY/LLM_MODEL`（endpoint自动补 `/chat/completions`），记忆Bearer回落 `MEMORY_API_KEY`、端口回落 `MEMORY_PORT`，机器人过滤名单回落 `BOT_SPEAKER_IDS`；`HERMES_*` 仍可分档覆盖，优先级为环境变量/`-D` > `.env` > 默认值。
+9. **文档校准**：设计文档§13子包表与§14配置契约改为“实际落地类/真实yml键”；跨类调用签名（send/persistHermes/control锁/generation/escalationThreshold/WakeMode）静态核对一致。
 
 ## 静态评审修复
 - 接续仅相关参与者+语义判断，不对全群窗口必回。

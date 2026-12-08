@@ -271,13 +271,13 @@ Router 的 difficulty 是启发式信号，不是可靠概率；不把模型自�
 |---|---|
 | im.hermes | `enabled`(默认false)、`environment`、`bot-id`、`name`、`aliases`、`persona`、`blocked-terms`、`automated-user-ids` |
 | im.hermes.groups.<chatId> | `enabled`、`manager-ids`、`passive-enabled`、`wake-mode`(MENTION/PASSIVE/HYBRID)、`passive-probability`、`keywords`、`search-enabled`、`memory-read`、`memory-write`、`time-zone`、`quiet-start/quiet-end` |
-| im.hermes.models.{router,reply,escalate} | 各自完整 `endpoint`、`api-key`(环境变量引用)、`model`、`max-tokens`、`timeout-seconds`、`json-mode`、可选 `temperature`；`models.escalation-threshold` 控制升级 |
+| im.hermes.models.{router,reply,escalate} | 各自完整 `endpoint`、`api-key`、`model`、`max-tokens`、`timeout-seconds`、`json-mode`、可选 `temperature`；默认回落 `.env` 的 `LLM_BASE_URL`/`LLM_API_KEY`/`LLM_MODEL`（endpoint 由基础地址自动补 `/chat/completions`），分层用 `HERMES_ROUTER_*`/`HERMES_REPLY_*`/`HERMES_ESCALATE_*` 覆盖；`models.escalation-threshold` 控制升级 |
 | im.hermes.runtime | 聚合静默/最大窗口、总 deadline、锁租约、context 消息/字符上限、回复长度、冷却、接续时间/轮数、线程池与队列容量 |
 | im.hermes.budget | 全局/群 UTC 日调用单位、router/reply/escalate/search/memory 权重、直接/被动小时限额 |
 | im.hermes.search | `enabled`、Tavily `endpoint`/`api-key`、`max-results`、`max-query-chars`、`max-content-chars`、`timeout-seconds`、`search-depth`、`include-raw-content`、`cache-seconds` |
-| im.hermes.memory | `enabled`(默认true)、`base-url`(sidecar)、`api-key`、`timeout-seconds`、`top-k`、`max-chars` |
+| im.hermes.memory | `enabled`(默认true)、`base-url`(sidecar，端口取 `.env` 的 `MEMORY_PORT`)、`api-key`(取 `MEMORY_API_KEY`)、`timeout-seconds`、`top-k`、`max-chars` |
 
-密钥只引用环境变量或 Secret，不回显到群、日志或错误响应。`@PostConstruct` 仅在 `enabled=true` 时校验：三档 endpoint/key/model/token/超时、预算与运行期边界、启用搜索/记忆时的对应密钥与群时区/安静时段；功能关闭时不要求该供应商密钥存在。
+密钥只引用环境变量或 Secret，不回显到群、日志或错误响应，配置文件不落盘任何明文凭证。`application-hermes.yml` 通过 `spring.config.import` 以 `[.properties]` 格式读取 `docker/hermes/.env`，与 Compose 的 `env_file` 同源；优先级为真实环境变量/`-D` > `.env` > 冒号后默认值。`.env` 必须是纯 `KEY=value`：不加引号、不写行内注释、URL 不以 `/` 结尾、逗号列表不加空格。`@PostConstruct` 仅在 `enabled=true` 时校验：三档 endpoint/key/model/token/超时、预算与运行期边界、启用搜索/记忆时的对应密钥与群时区/安静时段；功能关闭时不要求该供应商密钥存在。
 
 ## 15. 故障与降级矩阵
 

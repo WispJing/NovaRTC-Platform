@@ -15,7 +15,7 @@
 ### 1.2 本文建议默认值（不是用户已确认）
 - Mem0 向量库选 Qdrant；以 Compose 编排，版本在实施时锁定。
 - 模型升级采用 PRE_ROUTE；允许三档使用不同供应商。
-- 默认关闭全局开关，按群白名单试运行；被动唤醒需要群管理员显式开启。
+- 默认关闭全局开关，按群白名单试运行；被动唤醒由该群 `passive-enabled` 配置直接开启，群管理员可经 HTTP 现场关闭（配置为上界）。
 - 搜索过程提示默认关闭，直接提问且等待较久时才可选提示，避免刷屏。
 - 不修改 MySQL 表结构；群配置暂由服务端版本化配置提供，在线控制状态可存 Redis 并启用持久化。
 
@@ -49,7 +49,7 @@
 | 角色 | 权限 |
 |---|---|
 | 平台管理员 | 设置供应商与密钥、预算、允许群、全局停用、审计和数据删除策略 |
-| 群主/群管理员 | 在平台授权范围内开启/暂停本群 Hermes，开启被动参与/搜索/记忆，清除群记忆 |
+| 群主/群管理员 | 在平台授权范围内暂停本群 Hermes，关闭被动参与/搜索/记忆（配置为上界，HTTP 只能收窄），清除群记忆 |
 | 普通群员 | 提问、要求不记住自己、查看/删除本群自己的记忆，不能导出或删除他人记忆 |
 | Hermes | 仅访问当前授权群的允许上下文与记忆；不拥有群管理权限 |
 
@@ -270,7 +270,7 @@ Router 的 difficulty 是启发式信号，不是可靠概率；不把模型自�
 | 配置组 | 实际键与规则 |
 |---|---|
 | im.hermes | `enabled`(默认false)、`environment`、`bot-id`、`name`、`aliases`、`persona`、`blocked-terms`、`automated-user-ids` |
-| im.hermes.groups.<chatId> | `enabled`、`manager-ids`、`passive-enabled`、`wake-mode`(MENTION/PASSIVE/HYBRID)、`passive-probability`、`keywords`、`search-enabled`、`memory-read`、`memory-write`、`time-zone`、`quiet-start/quiet-end` |
+| im.hermes.groups.<chatId> | `enabled`、`manager-ids`、`passive-enabled`(该群被动插话总开关，配置即生效)、`wake-mode`(MENTION/PASSIVE/HYBRID)、`passive-probability`、`keywords`、`search-enabled`、`memory-read`、`memory-write`、`time-zone`、`quiet-start/quiet-end` |
 | im.hermes.models.{router,reply,escalate} | 各自完整 `endpoint`、`api-key`、`model`、`max-tokens`、`timeout-seconds`、`json-mode`、可选 `temperature`；默认回落 `.env` 的 `LLM_BASE_URL`/`LLM_API_KEY`/`LLM_MODEL`（endpoint 由基础地址自动补 `/chat/completions`），分层用 `HERMES_ROUTER_*`/`HERMES_REPLY_*`/`HERMES_ESCALATE_*` 覆盖；`models.escalation-threshold` 控制升级 |
 | im.hermes.runtime | 聚合静默/最大窗口、总 deadline、锁租约、context 消息/字符上限、回复长度、冷却、接续时间/轮数、线程池与队列容量 |
 | im.hermes.budget | 全局/群 UTC 日调用单位、router/reply/escalate/search/memory 权重、直接/被动小时限额 |

@@ -36,6 +36,7 @@ Remove-Item Env:MONGO_ASSET_APPLY
 同步脚本会按 `nested-repos.conf` 逐项处理：
 
 - 目录缺失时自动 `git clone`
+- 目录存在但为空（例如未初始化的 submodule）时删除空目录后 `git clone`
 - 目录存在时校正 `origin` 远程地址
 - 工作区干净时执行 `git pull --ff-only origin <branch>`
 - 有未提交改动时跳过，避免覆盖本地修改
@@ -58,4 +59,4 @@ scripts\install-git-hooks.bat
 
 ## 自动执行
 
-安装 Hook 后，外层仓库执行 `git pull` 或 `git merge` 完成后，会通过 `.githooks/post-merge` 自动触发内层仓库同步。
+安装 Hook 后，外层仓库执行 `git pull` 或 `git merge` 完成后，会通过 `.githooks/post-merge` 自动触发内层仓库同步；Windows 下 Hook 会调用 `pull-nested-repos.bat`，Linux / macOS 下调用 `pull-nested-repos.sh`。`git pull` 没产生新的合并结果（Already up to date）或已被快进（Fast-forward）时没有新提交需要合并，Hook 不会执行；`git pull --rebase` 也不经过 post-merge，此时请手动运行同步脚本，或用 `git pull --no-rebase`。

@@ -2,12 +2,27 @@
 
 set -euo pipefail
 
-ROOT_DIR="$(git rev-parse --show-toplevel)"
-SYNC_SCRIPT="$ROOT_DIR/scripts/pull-nested-repos.sh"
+# Install with: git config core.hooksPath .githooks
 
-if [[ ! -x "$SYNC_SCRIPT" ]]; then
-  chmod +x "$SYNC_SCRIPT" 2>/dev/null || true
+ROOT_DIR="$(git rev-parse --show-toplevel)"
+
+# post-merge gets one argument that is "1" for a squash merge; an empty value means
+# git ran the hook without arguments (as with `git hook run`).
+if [[ "${1:-}" == "1" ]]; then
+  echo "[post-merge] Squash merge detected; nested repositories are not synced."
+  exit 0
 fi
+
+case "$(uname -s 2>/dev/null || true)" in
+  MINGW*|MSYS*|CYGWIN*)
+    SYNC_SCRIPT="$ROOT_DIR/scripts/pull-nested-repos.bat"
+    RUNNER=(cmd.exe /c)
+    ;;
+  *)
+    SYNC_SCRIPT="$ROOT_DIR/scripts/pull-nested-repos.sh"
+    RUNNER=(bash)
+    ;;
+esac
 
 if [[ ! -f "$SYNC_SCRIPT" ]]; then
   echo "[post-merge] Missing sync script: $SYNC_SCRIPT"
@@ -15,4 +30,4 @@ if [[ ! -f "$SYNC_SCRIPT" ]]; then
 fi
 
 echo "[post-merge] Syncing nested repositories..."
-bash "$SYNC_SCRIPT"
+"${RUNNER[@]}" "$SYNC_SCRIPT"

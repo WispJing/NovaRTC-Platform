@@ -39,7 +39,23 @@ if not exist "%REPO_DIR%" (
 )
 
 if not exist "%REPO_DIR%\.git" (
-  echo Skipped: %REPO_DIR% is not a Git repository.
+  rem Empty directories (for example an uninitialized submodule) cannot be pulled.
+  rem Count entries in one pass: a subshell inside a parenthesized block would consume the rest of the file.
+  set "ENTRY_COUNT="
+  for /f "delims=" %%E in ('dir /b /a "%REPO_DIR%" 2^>nul') do set /a ENTRY_COUNT+=1 >nul
+  if not defined ENTRY_COUNT (
+    rmdir "%REPO_DIR%" 2>nul
+    if exist "%REPO_DIR%" (
+      echo Skipped: %REPO_DIR% is empty but could not be removed.
+      exit /b 0
+    )
+    echo Missing: %REPO_DIR% ^(empty directory replaced^)
+    echo ^+ git clone --branch !REPO_BRANCH! !REPO_URL! "%REPO_DIR%"
+    git clone --branch "!REPO_BRANCH!" "!REPO_URL!" "%REPO_DIR%"
+    if errorlevel 1 exit /b 1
+    exit /b 0
+  )
+  echo Skipped: %REPO_DIR% exists but is not a Git repository.
   exit /b 0
 )
 

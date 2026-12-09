@@ -13,15 +13,29 @@ if [[ ! -f "$CONFIG_FILE" ]]; then
 fi
 
 while IFS= read -r entry || [[ -n "$entry" ]]; do
+  entry="${entry%$'\r'}"
   [[ -z "$entry" ]] && continue
   [[ "$entry" == \#* ]] && continue
   IFS='|' read -r repo repo_url repo_branch <<< "$entry"
+  repo="${repo//[[:space:]]/}"
+  repo_url="${repo_url//[[:space:]]/}"
+  repo_branch="${repo_branch//[[:space:]]/}"
+  [[ -z "$repo" || -z "$repo_url" || -z "$repo_branch" ]] && continue
   repo_dir="$ROOT_DIR/$repo"
   echo
   echo "==> Pulling $repo"
 
   if [[ ! -e "$repo_dir" ]]; then
     echo "Missing: $repo_dir"
+    echo "+ git clone --branch $repo_branch $repo_url $repo_dir"
+    git clone --branch "$repo_branch" "$repo_url" "$repo_dir"
+    continue
+  fi
+
+  # Empty directories (for example an uninitialized submodule) cannot be pulled.
+  if [[ -d "$repo_dir" && -z "$(ls -A "$repo_dir" 2>/dev/null)" ]]; then
+    echo "Missing: $repo_dir (empty directory replaced)"
+    rm -rf "$repo_dir"
     echo "+ git clone --branch $repo_branch $repo_url $repo_dir"
     git clone --branch "$repo_branch" "$repo_url" "$repo_dir"
     continue

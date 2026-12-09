@@ -8,6 +8,8 @@
 *.ipr
 .vscode/
 .mimocode/
+.acl-recovery/
+.hooktest/
 
 ### NovaRTC (Java / Maven) ###
 /NovaRTC/target/

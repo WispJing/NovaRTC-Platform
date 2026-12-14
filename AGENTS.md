@@ -31,7 +31,8 @@ Follow the existing style in each module instead of introducing a new formatter.
 For backend code and configuration, treat UTC as the only canonical time zone. New Java time handling, database connection settings, serialization, and logs must use UTC explicitly; do not rely on system-default local time zones.
 
 ## Testing Guidelines
-Automated coverage is currently light. Add or extend Maven tests under `src/test/java` when touching backend logic. For frontend and MCP changes, include manual verification steps in your PR, such as login flow, chat history queries, or MCP tool execution against a local stack.
+不要编写单元测试，不要新增或扩展单元测试文件。
+For frontend and MCP changes, include manual verification steps in your PR, such as login flow, chat history queries, or MCP tool execution against a local stack.
 
 ## Commit & Pull Request Guidelines
 Recent history uses short imperative subjects, often in Chinese, such as `Codex-增加风控管理` or `增加使用手册`. Keep commit messages concise, scoped, and action-oriented. PRs should state which subproject was changed, summarize user-visible behavior, list local commands run, link related issues, and attach screenshots for `NovaRTCAdmin` UI changes.

@@ -19,7 +19,7 @@
 
 | 能力 | 当前实现 | 边界 |
 |---|---|---|
-| 发送标识与有限重试 | [前端发送逻辑](../NovaRTCWeb/src/stores/chat.js#L855-L916) 使用 localId 作为 clientMessageId，保留原帧，按协商能力、次数和时间窗口重试 | pendingSends 在内存中；超时可能是确认丢失，不能直接判失败 |
+| 发送标识与有限重试 | [待发执行器](../NovaRTCWeb/src/im/messageOutbox.js) 使用 localId 作为 clientMessageId，持久化原帧与重试预算 | 超时不等于失败；查询异常时保留结果未知，不盲目重发 |
 | 幂等入库 | [消息持久化](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/service/impl/MessagePersistenceServiceImpl.java#L73-L120) 使用认证发送者与客户端 ID 生成 MongoDB 文档 ID，校验请求指纹，生成 messageId 和 chatSeq | [能力协商](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/netty/UserAuthHandler.java#L96) 仅保证同一集合内的持久化去重；重试不能改变原始内容和时间戳 |
 | 服务端确认与实时分发 | [消息处理](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/netty/MessageHandler.java#L100-L124) 首次入库后回显并分发，重复请求只回显 | 入库后、分发前宕机，发送者重试也不会触发原分发 |
 | 消息合并、已读与重连 | [聊天状态管理](../NovaRTCWeb/src/stores/chat.js) 已有历史合并、单聊已读回执、本人多端已读增量与重连补偿 | 仍需验证设备独立同步、乱序、异常恢复；已读不能代替设备送达确认 |
@@ -28,9 +28,9 @@
 
 | 编号 | 优先级 | 工作项 | 实施状态 | 已实现部分 / 剩余工作及证据 |
 |---|---|---|---|---|
-| 1.1 | P0 | 客户端 Outbox 持久化 | 未实现 | 按账号隔离，先落盘再发送，Web 与 Tauri 都能恢复 |
-| 1.2 | P0 | 发送结果批量查询 | 未实现 | 新增认证用户本人消息状态查询，区分未找到和查询失败 |
-| 1.3 | P0 | 重启恢复与安全重试 | 部分实现 | [已有内存重试](../NovaRTCWeb/src/stores/chat.js#L871-L916)；缺重启核对、跨标签页协调、原帧恢复 |
+| 1.1 | P0 | 客户端 Outbox 持久化 | 已实现（待验收） | [Web IndexedDB](../NovaRTCWeb/src/platform/web/outbox.js)、[桌面适配器](../NovaRTCWeb/src/platform/desktop/outbox.js) 与 [SQLite 事务](../NovaRTCWeb/src-tauri/src/message_store/outbox.rs)；按服务和账号隔离，原帧先落盘。待验 A01、A03 |
+| 1.2 | P0 | 发送结果批量查询 | 已实现（待验收） | [接口](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/controller/ChatController.java#L69-L73)、[权限与状态映射](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/service/impl/ChatServiceImpl.java#L240-L262)；本人同一会话每批 1～100 条。待验 A02、A13 |
+| 1.3 | P0 | 重启恢复与安全重试 | 已实现（待验收） | [发送与回显合并](../NovaRTCWeb/src/stores/chat.js)、[重启核对、租约与有限重试](../NovaRTCWeb/src/im/messageOutbox.js)；待验 A01～A03、A14 |
 | 2.1 | P0 | MongoDB 内嵌分发任务 | 未实现 | 消息与待分发状态同文档原子写入，增加扫描索引 |
 | 2.2 | P0 | 可靠分发与失败补偿 | 部分实现 | [已有即时分发](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/netty/MessageHandler.java#L116-L118)；缺租约抢占、失败退避、过期恢复和异常任务处理 |
 | 3.1 | P1 | 服务端接收确认 | 已实现（待验收） | [已有持久化后回显](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/netty/MessageHandler.java#L100-L118)，第一版复用；待验证确认丢失和重复请求 |
@@ -45,14 +45,16 @@
 
 ### 阶段一：客户端 Outbox 与结果核对
 
-通过现有平台适配层提供统一存储接口。Web 用 IndexedDB；Tauri 可先共用 IndexedDB，后续按需采用 SQLite。待发记录独立于可淘汰的历史缓存，不保存 Token，不用 localStorage 存消息正文。
+通过现有平台适配层提供统一存储接口。Web 用 IndexedDB；Tauri 桌面主窗口用 SQLite，在 `messages.sqlite3` 中单独建 `message_outbox` 表，原始帧使用 BLOB，不随历史缓存淘汰。两端均按服务地址和用户分区，不保存 Token，不用 localStorage 存消息正文。
 
 1. 点击发送时生成一次 clientMessageId。按账号保存 chatId、原始 Protobuf 消息帧或不可变请求、原始时间戳、状态、尝试次数、重试截止时间、下次尝试时间和错误类别。附件第一版从上传成功并组帧后开始保障，不承诺恢复上传中的文件。
 2. 本地事务提交后再发送；落盘失败明确提示。发送前复核当前账号、会话和连接能力。多标签页通过事务租约保证只有一个执行者。退出账号停止旧任务，重新登录同一账号后才恢复。
 3. 收到服务端回显后按发送者和 clientMessageId 合并临时气泡，保存正式 messageId 后清理待发记录。若中途退出，下次核对仍可幂等收敛。
 4. 登录、重连或确认超时后，先核对已尝试发送的记录。确定未发送的记录可正常首发。仅在当前连接支持安全重试、未超次数和时间窗口时，用原 ID 和原帧重发。禁止重启重置预算或自动换 ID。
 
-建议新增 `POST /api/chat/message/status`，请求和返回示例：
+重试预算从首次尝试开始，沿用 15 秒确认超时、60 秒窗口、含首发最多 3 次。尝试次数先提交再写 Socket，极端情况下可能多记一次。过期记录只核对，不自动重发。未开始发送的记录无首次尝试时间，重启后可正常首发。当前连接和原尝试均须支持幂等重试。
+
+已新增 `POST /api/chat/message/status`，请求和返回示例：
 
 ```json
 {"chatId":"C1001","clientMessageIds":["abc-123","abc-124"]}
@@ -62,7 +64,7 @@
 {"code":0,"data":[{"clientMessageId":"abc-123","messageId":"193000000001","chatSeq":1024,"status":"SENT"},{"clientMessageId":"abc-124","status":"NOT_FOUND"}]}
 ```
 
-服务端从认证上下文获取发送者，限制批量大小并校验会话归属。`SENT`、`DELIVERED`、`READ` 恢复正式消息；`RECALLED` 只恢复撤回占位；`NOT_FOUND` 仅表示查询时未找到，仍按幂等规则处理并发在途请求。查询失败保留 `UNKNOWN`，明确拒绝才标为 `FAILED`。第一阶段先返回有证据的状态，不推测送达。
+服务端从认证上下文获取发送者，校验会话权限，按请求顺序返回。`SENT` 恢复正式消息；`RECALLED` 只恢复撤回占位；`NOT_FOUND` 仅表示查询时未找到，仍按幂等规则处理并发在途请求。查询失败保留 `UNKNOWN`，不因超时标记失败。第一阶段不返回 `DELIVERED` 或 `READ`。部署时先升级服务端；旧服务端不支持查询时，客户端不会自动重放已尝试的请求。
 
 ### 阶段二：服务端内嵌 Outbox
 
@@ -120,9 +122,9 @@
 
 | 编号 | 场景 | 通过标准 | 结果及证据 |
 |---|---|---|---|
-| A01 | 本地落盘后、发送前关闭客户端 | 同账号重新登录可恢复，Web 与 Tauri 分别验证 | 待验证 |
-| A02 | 服务端保存成功但回显丢失 | 查询恢复原 messageId，数据库与界面均只有一条 | 待验证 |
-| A03 | 发送时切换账号、同账号多标签页恢复 | 无串号、无重复气泡，重试预算不重置 | 待验证 |
+| A01 | 本地落盘后、发送前关闭客户端 | 同账号重新登录可恢复，Web 与 Tauri 分别验证 | 待验证：分别检查 IndexedDB、SQLite 记录及确认后清理 |
+| A02 | 服务端保存成功但回显丢失 | 查询恢复原 messageId，数据库与界面均只有一条 | 待验证：单聊、群聊各核对正常与已撤回消息 |
+| A03 | 发送时切换账号、同账号多标签页恢复 | 无串号、无重复气泡，重试预算不重置 | 待验证：两个标签页同时恢复，关闭持有租约的窗口再核对 |
 | A04 | 入库后、分发前终止服务 | 重启后任务恢复，在线接收方无需手动刷新 | 待验证 |
 | A05 | RocketMQ 不可用后恢复 | 任务保留并重试，超限可告警和安全重放 | 待验证 |
 | A06 | 交接后未更新状态即宕机、重复消费 | 只展示一次，未读计数与通知不重复 | 待验证 |
@@ -132,9 +134,13 @@
 | A10 | 已读回执早于送达或重复到达 | 状态不倒退，重复确认无副作用 | 待验证 |
 | A11 | 撤回后旧分发任务重放 | 不恢复原文或附件 | 待验证 |
 | A12 | 群成员入退群后补拉与统计 | 遵守历史可见范围，已读人数准确 | 待验证 |
+| A13 | 批量查询越权会话、他人客户端 ID、非法 ID 或 101 条记录 | 拒绝越权会话和非法请求，不能得到他人发送结果，不触发已读 | 待验证 |
+| A14 | 阻断查询、禁用幂等协商或超出重试预算 | 结果未知，不盲目重发；在有效窗口内且明确未找到时才按原帧重试 | 待验证 |
 
 ## 6. 实施记录（每次变更追加）
 
 | 日期 | 编号 | 已实现范围及代码链接 | 验证与结果 | 剩余工作 |
 |---|---|---|---|---|
 | 2026-12-16 | 基线 | 仅核对第 2 节已有代码并编制方案，未修改业务代码 | 静态核对，未做故障联调 | 见第 3、5 节 |
+| 2026-12-16 | 1.1、1.3 | [双端待发队列与重试](../NovaRTCWeb/src/im/messageOutbox.js)、[Web 存储](../NovaRTCWeb/src/platform/web/outbox.js)、[桌面 SQLite](../NovaRTCWeb/src-tauri/src/message_store/outbox.rs) | `yarn.cmd build`、`yarn.cmd build:tauri`、`cargo check --locked --offline` 均通过；未创建测试文件 | A01～A03、A14 仍需实际故障联调 |
+| 2026-12-16 | 1.2 | [批量核对服务](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/service/impl/ChatServiceImpl.java#L240-L262) 与 [客户端调用](../NovaRTCWeb/src/api/chat.js#L10-L13) | `mvn -o -pl novartc-server -am compile` 通过（指定本机 Maven 仓库） | A02、A13 待验证，编译不代表接口联调通过 |

@@ -1,11 +1,10 @@
-ignore = all
-
 [submodule "NovaRTC"]
 	path = NovaRTC
 	url = https://github.com/WispJing/NovaRTC.git
 	branch = develop
+	ignore = all
 [submodule "NovaRTCWeb"]
 	path = NovaRTCWeb
 	url = https://github.com/WispJing/NovaRTCWeb.git
 	branch = develop
-
+	ignore = all

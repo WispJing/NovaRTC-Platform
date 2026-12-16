@@ -91,6 +91,8 @@
 
 ### 1. 消息可靠性
 
+详见 [NovaRTC 消息可靠性实施方案](./NovaRTC消息可靠性实施方案.md)。**按方案实施时，须同步标注已实现部分、剩余工作、代码位置及验收结果，区分代码已实现与故障验收通过。**
+
 现有[发送逻辑](../NovaRTCWeb/src/stores/chat.js)支持在协商后有限重试，但[服务端认证处理](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/netty/UserAuthHandler.java)明确限定：同一集合中，同一发送者与客户端消息 ID 的组合用于持久化去重，不保证回执或分发成功。消息只入库一次，与接收方已经收到消息，是两个不同的判断。
 
 - 增加持久化待发队列（Outbox），支持异常退出后恢复待发消息。

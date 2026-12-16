@@ -86,7 +86,7 @@
 - 每实例单线程 `scheduleWithFixedDelay`，空闲时每轮一次索引抢占；独立虚拟线程执行补偿，先获得并发许可再领取任务，不预占排队租约。`im.dispatch` 下默认 `scan-millis=1000`、`batch-size=64`、`recovery-concurrency=4`、`lease-seconds=60`。即时分发仍走原业务线程。多实例总并发按节点数增长；关注索引扫描量、最老任务年龄、MongoDB 延迟和 MQ 耗时，租约应长于正常最慢交接。补偿不保证到达顺序。
 - `im.dispatch.retry-seconds=1,3,10,30,60,300,900`（逗号分隔，±20% 抖动），首次交接外最多再试 7 次，租约过期也计入预算。超限 `DEAD` 保留异常类型、输出错误日志。具备消息审计权限的超级管理员可调用 [POST /admin/chats/dispatch/{messageId}/replay](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/admin/controller/AdminChatController.java)，仅将未撤回死信原子重置为待重试，保留租约版本、记录操作人/时间/次数；返回是否入队而非是否送达。
 - RocketMQ 正文生产检查 `SEND_OK`；聊天消费改为每实例独立 `CLUSTERING` 组（原组名前缀加实例标识的稳定哈希），保留本机与 fallback 标签，消费异常交由 Broker 重试。上线前确保 `POD_NAME` 或主机名跨重启稳定、各节点唯一，并检查新组权限；新组从最新偏移开始，不能继承旧组积压或更名前的重试。Broker 消费死信与 MongoDB 交接死信分开处理。
-- 本机写入按连接缓存最近 256 个 ID，整批共用 5 秒等待预算；前端保留当前登录内最近淘汰 ID（默认 10000），重连快照或历史窗口替换也记入。超出窗口或重启后不承诺通知永久去重，不能代替后续设备 ACK 和增量同步。
+- 本机写入按连接缓存最近的消息 ID（`im.dispatch.recent-writes` 默认 256），整批共用等待预算（`im.dispatch.write-timeout-seconds` 默认 5 秒），两项均须为正整数；前端保留当前登录内最近淘汰 ID（默认 10000），重连快照或历史窗口替换也记入。超出窗口或重启后不承诺通知永久去重，不能代替后续设备 ACK 和增量同步。
 
 ### 阶段三：区分已发送、已送达和已读
 
@@ -153,3 +153,5 @@
 | 2026-12-16 | 1.1、1.3 | [双端待发队列与重试](../NovaRTCWeb/src/im/messageOutbox.js)、[Web 存储](../NovaRTCWeb/src/platform/web/outbox.js)、[桌面 SQLite](../NovaRTCWeb/src-tauri/src/message_store/outbox.rs) | `yarn.cmd build`、`yarn.cmd build:tauri`、`cargo check --locked --offline` 均通过；未创建测试文件 | A01～A03、A14 仍需实际故障联调 |
 | 2026-12-16 | 1.2 | [批量核对服务](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/service/impl/ChatServiceImpl.java#L240-L262) 与 [客户端调用](../NovaRTCWeb/src/api/chat.js#L10-L13) | `mvn -o -pl novartc-server -am compile` 通过（指定本机 Maven 仓库） | A02、A13 待验证，编译不代表接口联调通过 |
 | 2026-12-16 | 2.1、2.2 | [持久化分发与限流补偿](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/service/ReliableChatDispatch.java)、[MQ 交接](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/queue/rocketmq/RocketMQChatDispatchService.java)、[本地去重](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/netty/LocalSessionDispatcher.java)、[客户端去重](../NovaRTCWeb/src/stores/messageWindow.js) | `mvn -o -pl novartc-server -am compile`（指定本机 Maven 仓库）、`yarn.cmd build`、`yarn.cmd build:tauri` 通过；未新增测试文件 | A04～A06、A11、A15～A17 待故障联调；未实测压力和恢复吞吐量 |
+| 2026-12-16 | 2.2 | [本机写入参数](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/netty/LocalSessionDispatcher.java)改为配置注入，默认值不变 | `mvn -o -pl novartc-server -am compile` 通过 | A17 待联调 |
+| 2026-12-16 | 2.1、2.2 | [分发状态枚举](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/entity/mongodb/DispatchStatus.java)统一管理五种状态，[分发字段类](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/entity/mongodb/DispatchFields.java)集中定义 MongoDB 路径；保留原状态名和字段名 | `mvn -o -pl novartc-server -am compile` 通过，服务端未发现散落的分发状态字符串 | 既有任务恢复待 A04、A15 联调 |

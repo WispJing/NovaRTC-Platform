@@ -36,8 +36,8 @@
 | 3.1 | P1 | 服务端接收确认 | 已实现（待验收） | [已有持久化后回显](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/netty/MessageHandler.java#L100-L118)，第一版复用；待验证确认丢失和重复请求 |
 | 3.2 | P1 | 单聊接收设备送达 ACK | 已实现（待验收） | [收件与补发](../NovaRTCWeb/src/im/messageInbox.js)、[接收者鉴权及推送](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/service/impl/ChatServiceImpl.java#L273-L306)、[首次确认持久化](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/repository/mongodb/impl/IMMessageRepositoryImpl.java#L171-L186)。收发及确认共用正文类型枚举集合。待验 A07、A09、A18～A20 |
 | 3.3 | P1 | 单聊消息状态机与回执合并 | 已实现（待验收） | [实时与历史合并](../NovaRTCWeb/src/stores/chat.js)、[三态展示](../NovaRTCWeb/src/components/chat/MessageBubble.vue#L89-L98)、[增量缓存](../NovaRTCWeb/src/im/messageCache.js)。待验 A10、A19、A20 |
-| 4.1 | P1 | 增量同步与断线补偿 | 部分实现 | [已有重连补偿](../NovaRTCWeb/src/stores/chat.js)；补安全水位、迟到消息核对及分页中断恢复 |
-| 4.2 | P1 | 多设备状态一致性 | 部分实现 | 已有本人多端已读增量；补设备独立同步、送达进度及账号级聚合验证 |
+| 4.1 | P1 | 增量同步与断线补偿 | 已实现（待验收） | [正向分页与前缀计数](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/service/impl/ChatServiceImpl.java#L308)、[断点与迟到核对](../NovaRTCWeb/src/im/messageCache.js)、[Web](../NovaRTCWeb/src/platform/web/messageCache.js)、[Tauri](../NovaRTCWeb/src-tauri/src/message_store.rs)。采用可回退断点，非永久封闭水位。待验 A07、A08、A12、A21 |
+| 4.2 | P1 | 多设备状态一致性 | 部分实现 | 已有本人多端已读增量和各设备本地独立同步断点；设备送达进度、账号级聚合及 A09 联调仍未完成 |
 | 5.1 | P2 | 运维与监控 | 部分实现 | MongoDB 死信已有错误日志和超级管理员单条重放；待补异常巡检、告警渠道、Broker 死信治理和可靠性指标 |
 
 ## 4. 实现设计
@@ -104,15 +104,20 @@
 2. `POST /api/chat/delivery` 提交 `{chatId, messageIds}`，每批同一会话 1～100 条。返回 `data=true` 表示整批处理完毕，不披露单个 ID 是否存在。请求失败保留队列，按 1～60 秒指数退避，重连或同账号重启后继续。存储失败不得确认。
 3. 服务端从认证上下文确定接收方及登录会话，检查单聊成员、收发方向、消息类型及撤回状态。MongoDB `delivery` 只记录首次确认的 UTC 时间、会话摘要与批次号，不保存令牌。登录会话并非跨登录的物理设备标识，不能代替阶段四的设备同步进度。
 4. 服务端只向原发送方已协商的在线连接下发 `DELIVERY_ACK`（类型 13，`delivery_ack` 字段 26，含会话及消息 ID 列表），客户端不得上送该帧。通知丢失后，历史快照和增量页通过 `delivered` 恢复。已读优先于送达，迟到的回显和回执不覆盖已读、不恢复撤回正文。同步历史不自动标读。
-5. 未打开的未读单聊在 Web 登录时补最近一页（最多 100 条），Tauri 沿用历史缓存补拉；只确认实际保存的消息。完整离线补齐、晚提交核对和分页恢复仍属阶段四。
+5. 阶段四已接管双端后台补拉。历史存储不可用时，登录降级路径只尝试补未打开未读单聊的最近一页（最多 100 条），仍只确认实际保存的消息。
 
 ### 阶段四：增量补偿与多设备
 
-优先复用现有历史同步能力；如需新增接口，建议 `POST /api/chat/message/sync`，传入 chatId、afterSeq、limit，返回 messages、nextSeq、hasMore。按 messageId 去重、chatSeq 排序。每页保存成功后再推进同步进度，中断后从已提交位置继续。
+4.1 复用 `POST /api/chat/history/sync`，不调用会标读的普通历史接口。先升级服务端，再升级 Web 和 Tauri。
+
+1. 登录、重连取得完整会话列表后，所有会话都参加核对，不看未读数；WS 收发也会调度对应会话。每轮每会话一页，`afterChatSeq` 从字符串 `"0"` 或本地断点开始，`limit=100`，按序号升序；`knownMessageIds` 仅用于省略已缓存正文。服务端逐页检查会话访问权，群聊沿用现有有效成员历史权限，不新增入群时间过滤。普通浏览、定位、重连展示快照均不推进断点。
+2. 断点为 `head`（已处理到的序号）和 `count`（从 0 起顺序处理条数，不是缓存行数）。Web 在 IndexedDB `novartc-history` 分区保存，Tauri 在 SQLite `chat_sync.head/processed` 保存。按服务、账号、会话隔离；同浏览器配置下多个标签共享。旧版 SQLite 升级仅首次归零旧首屏水位，保留消息。先幂等保存单聊收件及待 ACK 标记，再在同一历史事务校验旧 head/count、按 messageId 合并整页并推进两值；并发冲突重读，异常中断可重放。接口失败按 2～60 秒退避，历史存储不可用降级在线快照，修复后重新登录。
+3. 序号不连续时以 `verifyPrefix=true` 请求正向尾页（允许空页）。服务端返回字符串 `prefixCount`，为 `0 < chatSeq <= 本页末序号（空页取 afterChatSeq）` 的实际文档数，含撤回占位。与本地累计处理条数一致时保留断点，有空洞的会话在线约每 60 秒复核；不一致时按旧断点条件归零并从头分页核对，不删缓存，不重复展示或通知。迟到提交发生在统计之后也可由下一轮发现。登录重连不依赖定时器。展示仍为有限窗口，不把全量记录装入内存。
+4. 前提：同会话序号为不复用的正整数、消息不物理删除、撤回保留原序号。正向断点不是不可变的提交水位；计数不能检测等量替换或单独的状态变化，撤回与回执仍靠实时事件、展示窗口和历史页核对。序号重复（含跨页探测行）拒绝同步，应检查 Redis 计数器。启动确保 `idx_chat_seq(chat_id ASC, chat_seq DESC)`，上线前核对同名索引。首次全量同步及迟到重扫的开销与历史量相关，需关注本地配额、前缀计数耗时和 ACK 流量；旧服务端缺少核对结果时不能视为核对通过。
 
 | 进度 | 维度 | 用途 |
 |---|---|---|
-| lastSyncSeq | 账号 + 设备 + 会话 | 本设备已安全完成同步的位置 |
+| lastSyncSeq | 账号 + 设备 + 会话 | 4.1 实际使用本地 head + count 可回退断点，不能据此推断送达 |
 | lastDeliveredSeq | 账号 + 设备 + 会话 | 本设备已确认接收的位置，不能跨过未确认的可见消息 |
 | lastReadSeq | 账号 + 会话 | 本人所有设备共享的已读进度 |
 
@@ -134,12 +139,12 @@
 | A04 | 入库后、分发前终止服务 | 重启后任务恢复，在线接收方无需手动刷新 | 待验证 |
 | A05 | RocketMQ 不可用后恢复 | 任务保留并重试，超限可告警和安全重放 | 待验证 |
 | A06 | 交接后未更新状态即宕机、重复消费 | 只展示一次，未读计数与通知不重复 | 待验证 |
-| A07 | 接收方离线一天后上线 | 补齐全部可见消息，单聊未确认前不显示已送达 | 待验证：分开核对已落盘页与尚未同步页，完整补齐依赖阶段四 |
-| A08 | 连续断网、分页中断、序号跳号和晚提交 | 最终顺序正确，无重复和遗漏 | 待验证 |
+| A07 | 接收方离线一天后上线 | 补齐全部可见消息，单聊未确认前不显示已送达 | 待验证：Web、Tauri 各准备未打开单聊及群聊超过 200 条，核对双端落盘、逐页 ACK、未读数及无额外通知 |
+| A08 | 连续断网、分页中断、序号跳号和晚提交 | 最终顺序正确，无重复和遗漏 | 待验证：第 2 页中断重启，从上次提交点恢复；保留永久跳号，待末序号超过 300 后再提交 101，不改变末序号，核对前缀计数触发修复且不反复归零 |
 | A09 | 单聊多设备同时登录，一端已读、另一端离线 | 已读状态同步，离线端仍能补齐消息 | 待验证：检查首次确认、发送方多连接及离线端重连 |
 | A10 | 单聊已读早于送达、送达早于回显或重复到达 | 状态不倒退，重复确认无副作用 | 待验证：叠加迟到历史、撤回、发送结果核对 |
 | A11 | 撤回后旧分发任务重放 | 不恢复原文或附件 | 待验证 |
-| A12 | 群成员入退群后补拉 | 只返回允许查看的历史消息 | 待验证 |
+| A12 | 群成员入退群后补拉 | 只返回允许查看的历史消息 | 待验证：分页中途退群，核对后续请求拒绝、列表刷新清理本地历史、旧响应不回写；重新入群对照普通历史权限 |
 | A13 | 批量查询越权会话、他人客户端 ID、非法 ID 或 101 条记录 | 拒绝越权会话和非法请求，不能得到他人发送结果，不触发已读 | 待验证 |
 | A14 | 阻断查询、禁用幂等协商或超出重试预算 | 结果未知，不盲目重发；在有效窗口内且明确未找到时才按原帧重试 | 待验证 |
 | A15 | 两实例并发扫描，终止持租约节点并恢复旧节点 | 旧消息无任务不投递；到期后接管，旧版本不能覆盖新状态，核对索引及并发上限 | 待验证 |
@@ -148,6 +153,7 @@
 | A18 | 单聊接收端存储失败、落盘后断网或重启、切换账号 | 不提前确认，不串号；原账号重连可补发，重复请求不改首次确认时间 | 待验证：Web IndexedDB、Tauri SQLite 分别核对 |
 | A19 | 伪造控制帧、非接收方确认、跨会话、已撤回、101 条及新旧版本混用 | 非法确认不写入、不泄露状态；旧连接不接收新帧 | 待验证：核对六类正文、100/101 条和标识长度 128/129 的边界、认证协商及 MongoDB 字段 |
 | A20 | 多节点发送方同时在线，丢弃一个连接的送达通知 | 在线端能实时更新，漏收端重新拉取历史后恢复，未读数不受影响 | 待验证：本地直投与 RocketMQ 分别检查 |
+| A21 | 旧库升级、双标签并发、存储中断 | 旧首屏不跳过历史，过期响应不推进，失败页可恢复 | 待验证：旧 SQLite 连续启动两次；Web 两标签同时提交同页；分别阻断收件和历史写入，检查断点、撤回墓碑与重登恢复 |
 
 ## 6. 实施记录（每次变更追加）
 
@@ -161,3 +167,4 @@
 | 2026-12-16 | 2.1、2.2 | [分发状态枚举](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/entity/mongodb/DispatchStatus.java)统一管理五种状态，[分发字段类](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/entity/mongodb/DispatchFields.java)集中定义 MongoDB 路径；保留原状态名和字段名 | `mvn -o -pl novartc-server -am compile` 通过，服务端未发现散落的分发状态字符串 | 既有任务恢复待 A04、A15 联调 |
 | 2026-12-17 | 3.2、3.3 | 单聊[协议协商与回执](../NovaRTC/novartc-server/src/main/proto/ChatMessage.proto)、[Web 收件](../NovaRTCWeb/src/platform/web/inbox.js)、[Tauri 收件](../NovaRTCWeb/src-tauri/src/message_store/inbox.rs)、[状态合并](../NovaRTCWeb/src/stores/chat.js)；阶段五仅保留运维与监控 | `yarn proto` 已生成前端协议源码；静态核对，未编译、未测试或故障联调 | A07、A09、A10、A18～A20 待验，前两阶段故障验收仍未完成 |
 | 2026-12-17 | 3.2 | 集中管理[消息字段与索引](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/entity/mongodb/MessageFields.java)、[控制帧前缀与正文类型](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/proto/ChatProtocol.java)、[送达请求限制](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/dto/ChatDeliveryRequest.java) | 静态对照原字段、协议值与校验边界，未编译或测试 | A19、A20 待联调 |
+| 2026-12-18 | 4.1 | [前缀核对](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/repository/mongodb/impl/IMMessageRepositoryImpl.java#L68)、[双端分页执行器](../NovaRTCWeb/src/im/messageCache.js)、[收件提交](../NovaRTCWeb/src/im/messageInbox.js)、[登录重连](../NovaRTCWeb/src/stores/chat.js)、[IndexedDB](../NovaRTCWeb/src/platform/web/messageCache.js)、[SQLite](../NovaRTCWeb/src-tauri/src/message_store.rs) | 静态复核分页边界、计数、并发条件更新与账号隔离；未编译、未测试或故障联调 | A07、A08、A12、A21 待验；4.2 设备送达及多端聚合另行实施 |

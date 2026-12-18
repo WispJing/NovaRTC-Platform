@@ -38,7 +38,12 @@
 | 3.3 | P1 | 单聊消息状态机与回执合并 | 已实现（待验收） | [实时与历史合并](../NovaRTCWeb/src/stores/chat.js)、[三态展示](../NovaRTCWeb/src/components/chat/MessageBubble.vue#L89-L98)、[增量缓存](../NovaRTCWeb/src/im/messageCache.js)。待验 A10、A19、A20 |
 | 4.1 | P1 | 增量同步与断线补偿 | 已实现（待验收） | [正向分页与前缀计数](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/service/impl/ChatServiceImpl.java#L308)、[断点与迟到核对](../NovaRTCWeb/src/im/messageCache.js)、[Web](../NovaRTCWeb/src/platform/web/messageCache.js)、[Tauri](../NovaRTCWeb/src-tauri/src/message_store.rs)。采用可回退断点，非永久封闭水位。待验 A07、A08、A12、A21 |
 | 4.2 | P1 | 多设备状态一致性 | 已实现（待验收） | [双端登录](../NovaRTCWeb/src/stores/user.js)、[设备收件](../NovaRTCWeb/src/platform/shared/inbox.js)、[按消息聚合](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/repository/mongodb/impl/IMMessageRepositoryImpl.java#L180)、[回执合并](../NovaRTCWeb/src/stores/chat.js)。待验 A09、A10、A18～A20、A22 |
-| 5.1 | P2 | 运维与监控 | 部分实现 | MongoDB 死信已有错误日志和超级管理员单条重放；待补异常巡检、告警渠道、Broker 死信治理和可靠性指标 |
+| 5.1 | P0 | 七项可靠性指标 | 已实现（待验收） | [双端批量上报](../NovaRTCWeb/src/im/messageReliability.js)、[分钟桶和指标](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/monitor/ReliabilityMetrics.java)。待验 A23、A24 |
+| 5.2 | P0 | novartc-job 异常巡检 | 已实现（待验收） | [巡检入口](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/task/MessageReliabilityTask.java)、[预置停用任务](../NovaRTC/novartc-flyway/src/main/resources/db/migration/V1.11.0__message_reliability_job.sql)。待迁移、启用与 A25 |
+| 5.3 | P0 | 异常告警、去重和恢复 | 已实现（待验收） | [告警状态及通知](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/monitor/ReliabilityAlerts.java)。默认日志，外部通知需配置 HTTPS Webhook。待验 A05、A26、A27 |
+| 5.4 | P1 | MongoDB 死信管理 | 部分实现 | 已有错误日志和超级管理员单条重放；管理列表待实现 |
+| 5.5 | P1 | Broker 死信治理 | 未实现 | 不包含在 MongoDB 死信指标中 |
+| 5.6 | P1 | 管理后台监控页面 | 未实现 | 本次仅提供 Micrometer 和巡检日志 |
 
 ## 4. 实现设计
 
@@ -133,7 +138,23 @@
 
 ### 阶段五：运维与监控
 
-用现有任务平台做异常巡检，不将实时分发依赖于低频定时任务。监控待分发积压量、最老任务年龄、重试率、死信量、确认延迟、结果未知率和同步失败率。异常任务重放需鉴权、审计并复用幂等逻辑。日志不记录令牌及消息正文。
+**启用步骤**：通过 Flyway 应用 V1.11.0，全部 `novartc-server` 节点升级并使用相同 Redis 和告警配置后，在单实例 `novartc-job` 刷新任务（必要时重启调度平台），手工执行“消息可靠性巡检”再启用。预置 UTC 每分钟一次、禁止并发、默认停用，保留同名执行入口的已有配置。执行类 `io.github.xiaotang.novartc.server.task.MessageReliabilityTask`，方法 `execute`，参数 `[]`。首次运行创建 `idx_dispatch_active_time`、`idx_dispatch_dead` 两个部分索引，大集合请预留建索引时间并检查任务超时。巡检使用 Redisson 锁，不接管分发、不自动重放。异常任务重放仍需鉴权、审计和幂等。
+
+**指标口径**：Micrometer 名称前缀 `im.reliability.`，阈值配置前缀 `im.reliability.`。达到阈值即异常，低于阈值恢复。各节点展示同一集群快照，不能相加。`timestamp` 为巡检快照 UTC 秒，超过 180 秒其他指标显示 NaN；调度依赖 RocketMQ，Broker 全面不可用时巡检也可能停摆，应在外部监控快照过期和任务失败。
+
+| 指标后缀 | 统计口径 | 配置后缀及默认值 |
+|---|---|---|
+| backlog | MongoDB 保留下次领取时间的待发、处理中、重试任务总数 | backlog=100 |
+| oldestSeconds | 上述任务最早服务端入库时间距今秒数，重放不重置年龄 | oldest-seconds=120 |
+| dead | MongoDB 当前 DEAD 任务数 | dead=1 |
+| retryRate | 非首次分发尝试 / 全部分发尝试，人工重放重置次数 | retry-rate=0.1 |
+| ackMillis | 首次尝试至发送方获知入库的平均毫秒，含查询、历史和已撤回确认，单条截断至 0～60000，不是设备送达 | ack-millis=5000 |
+| unknownRate | 停止自动核对仍未知 /（已确认 + 仍未知），不计中途断线和临时超时 | unknown-rate=0.05 |
+| syncFailureRate | 增量页失败 /（成功 + 失败），含收件、存储与校验；空页成功，取消、竞争与前缀修复重新调度不计 | sync-failure-rate=0.1 |
+
+后三项由 Web/Tauri 主窗口按登录会话聚合，发送结果按最近 4096 个 localId 取首次结果，跨窗口、重登不保证去重。首样本后 15 秒或任一组满 200 条静默 POST `/api/chat/reliability`，只传五个整数 `confirmed、unknown、ackMillis（总和）、syncOk、syncFailed`，每账号每分钟最多接受 30 批，失败不重传。客户端数据不可信，仅供观测。分发热路径仅计数，每 5 秒后台汇总。后四项按写入 Redis 的最近五个完整 UTC 分钟计算，桶保留十分钟；异常退出、离线或 Redis 故障可能丢样本。无分母为 NaN；各项分母不足 `im.reliability.min-samples`（默认 20）不触发、不恢复。
+
+**通知**：Redis 保存活动指标和待通知队列，仅状态变化时记录日志。可用环境变量 `IM_RELIABILITY_WEBHOOK` 注入 HTTPS 地址，不跟随重定向，不记录 URL、令牌或消息正文。JSON 包含 `eventId、at、changes[]`，每项含 `metric、status（FIRING/RESOLVED）、value、threshold、samples`。接收端按 `Idempotency-Key`（即 eventId）幂等并返回 2xx。失败标记任务失败，下轮顺序补发，每轮最多三批，最多保留 128 批，超限淘汰最早批次并记录错误。关闭渠道期间仅记录新变化，已有队列保留。Redis 状态丢失后可能重复告警。
 
 ## 5. 故障验收表
 
@@ -145,7 +166,7 @@
 | A02 | 服务端保存成功但回显丢失 | 查询恢复原 messageId，数据库与界面均只有一条 | 待验证：单聊、群聊各核对正常与已撤回消息 |
 | A03 | 发送时切换账号、同账号多标签页恢复 | 无串号、无重复气泡，重试预算不重置 | 待验证：两个标签页同时恢复，关闭持有租约的窗口再核对 |
 | A04 | 入库后、分发前终止服务 | 重启后任务恢复，在线接收方无需手动刷新 | 待验证 |
-| A05 | RocketMQ 不可用后恢复 | 任务保留并重试，超限可告警和安全重放 | 待验证 |
+| A05 | RocketMQ 不可用后恢复 | 任务保留并重试，超限可告警和安全重放 | 待验证：区分分发失败与调度通道也中断；后者检查快照过期，恢复巡检后核对存量死信告警 |
 | A06 | 交接后未更新状态即宕机、重复消费 | 只展示一次，未读计数与通知不重复 | 待验证 |
 | A07 | 接收方离线一天后上线 | 补齐全部可见消息，单聊未确认前不显示已送达 | 待验证：Web、Tauri 各准备未打开单聊及群聊超过 200 条，核对双端落盘、逐页 ACK、未读数及无额外通知 |
 | A08 | 连续断网、分页中断、序号跳号和晚提交 | 最终顺序正确，无重复和遗漏 | 待验证：第 2 页中断重启，从上次提交点恢复；保留永久跳号，待末序号超过 300 后再提交 101，不改变末序号，核对前缀计数触发修复且不反复归零 |
@@ -163,6 +184,11 @@
 | A20 | 多节点发送方同时在线，丢弃一个连接的送达通知 | 各端收到正文，漏收回执端重新拉取历史后恢复，未读数不受影响 | 待验证：本地直投与 RocketMQ 分别检查新会话对方身份、本人回显去重、跨节点撤回；交换 HTTP 与 WS 顺序，先到的已读不能误扣另一条未读 |
 | A21 | 旧库升级、双标签并发、存储中断 | 旧首屏不跳过历史，过期响应不推进，失败页可恢复 | 待验证：旧 SQLite 连续启动两次；Web 两标签同时提交同页；分别阻断收件和历史写入，检查断点、撤回墓碑与重登恢复 |
 | A22 | 收件库升级、同令牌双标签、换号与重启 | 同分区设备 ID 稳定、跨端跨账号隔离，旧记录仅首次重排，撤回不重放 | 待验证：双标签并发首登，关闭一端后另一端继续收件，踢出同令牌全部连接；新旧 ACK 混用、非法 UUID、清库再登录及断网重启分别核对 |
+| A23 | 双端正常发送、丢回显、查询失败、同步页存储失败 | 确认只计一次，临时未知不计，成功与失败分母正确 | 待验证：检查 15 秒和 200 条批次、五个完整分钟桶、换号和上报 401 不影响新会话 |
+| A24 | 无令牌、负值、超量、确认总耗时越界及高频上报 | 拒绝或返回 false，计数不变 | 待验证：每组 200/201、账号每分钟 30/31 批、跨节点限额 |
+| A25 | 双节点并发巡检、积压、重试、死信与撤回 | 同时仅一个执行，计数与最老年龄正确，各端快照一致 | 待验证：检查索引、任务日志、Redis 中断和停调 180 秒后的过期行为，实时分发不依赖巡检 |
+| A26 | 连续超阈值、无样本、恢复后再异常 | 首次异常仅发一次，样本不足不误报恢复，恢复和再次异常分别通知 | 待验证：逐项检查边界值和多节点重启后的去重 |
+| A27 | HTTPS 通知超时、非 2xx、恢复、并发重入 | 失败可见、原 ID 顺序重试，接收端幂等，不泄露地址和正文 | 待验证：故障期间制造新变化，检查日志、队列上限与恢复顺序 |
 
 ## 6. 实施记录（每次变更追加）
 
@@ -178,3 +204,4 @@
 | 2026-12-17 | 3.2 | 集中管理[消息字段与索引](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/entity/mongodb/MessageFields.java)、[控制帧前缀与正文类型](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/proto/ChatProtocol.java)、[送达请求限制](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/dto/ChatDeliveryRequest.java) | 静态对照原字段、协议值与校验边界，未编译或测试 | A19、A20 待联调 |
 | 2026-12-18 | 4.1 | [前缀核对](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/repository/mongodb/impl/IMMessageRepositoryImpl.java#L68)、[双端分页执行器](../NovaRTCWeb/src/im/messageCache.js)、[收件提交](../NovaRTCWeb/src/im/messageInbox.js)、[登录重连](../NovaRTCWeb/src/stores/chat.js)、[IndexedDB](../NovaRTCWeb/src/platform/web/messageCache.js)、[SQLite](../NovaRTCWeb/src-tauri/src/message_store.rs) | 静态复核分页边界、计数、并发条件更新与账号隔离；未编译、未测试或故障联调 | A07、A08、A12、A21 待验；4.2 设备送达及多端聚合另行实施 |
 | 2026-12-18 | 4.2 | [连接隔离](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/netty/LocalSessionDispatcher.java)、[设备与账号确认](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/repository/mongodb/impl/IMMessageRepositoryImpl.java#L180)、[Web](../NovaRTCWeb/src/platform/web/inbox.js)、[Tauri](../NovaRTCWeb/src-tauri/src/message_store/inbox.rs)、[多端回执](../NovaRTCWeb/src/stores/chat.js) | 静态审阅，未编译、未测试或故障联调 | A09、A10、A18～A20、A22 待验 |
+| 2026-12-18 | 5.1～5.3 | [发送统计](../NovaRTCWeb/src/im/messageOutbox.js)、[同步统计](../NovaRTCWeb/src/im/messageCache.js)、[分发计数](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/service/ReliableChatDispatch.java)、[巡检](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/task/MessageReliabilityTask.java)、[通知](../NovaRTC/novartc-server/src/main/java/io/github/xiaotang/novartc/server/monitor/ReliabilityAlerts.java) | 静态审阅统计口径、权限、任务注册和状态迁移；未编译、测试、迁移或联调 | A05、A23～A27 待验，需启用任务并配置外部通知 |

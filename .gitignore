@@ -10,7 +10,6 @@
 .mimocode/
 .acl-recovery/
 .hooktest/
-.openidea/
 
 ### NovaRTC (Java / Maven) ###
 /NovaRTC/target/

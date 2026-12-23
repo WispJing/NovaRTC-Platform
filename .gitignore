@@ -83,3 +83,6 @@
 /NovaRTCClient/_ReSharper.Caches/
 /NovaRTCClient/NovaRTCClient.sln.DotSettings.user
 /NovaRTCClient/Inno/installer_output/*
+
+### NovaRTCApp (independent Flutter repository) ###
+/NovaRTCApp/
